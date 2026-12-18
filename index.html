@@ -455,7 +455,7 @@ h2.lh{text-transform:none;letter-spacing:-.01em;font-size:22px;font-weight:700;c
 <div id="toast" hidden role="status"><span id="tmsg"></span><button id="tundo">Cofnij</button></div>
 
 <script>/* nowa wersja aplikacji: przeładuj z pominięciem pamięci podręcznej */
-window.APPV='2026-12-18-2';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j.v&&j.v!==window.APPV){let n=0;try{n=+sessionStorage.getItem('planer-rl')||0;sessionStorage.setItem('planer-rl',n+1)}catch(e){}if(n<2)location.replace(location.pathname+'?v='+encodeURIComponent(j.v)+location.hash)}}).catch(()=>{});</script>
+window.APPV='2026-12-18-3';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j.v&&j.v!==window.APPV){let n=0;try{n=+sessionStorage.getItem('planer-rl')||0;sessionStorage.setItem('planer-rl',n+1)}catch(e){}if(n<2)location.replace(location.pathname+'?v='+encodeURIComponent(j.v)+location.hash)}}).catch(()=>{});</script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>
@@ -729,7 +729,17 @@ function inboxCheck(){const k=items[INB]?.note||'';if(!db||!k||k===inKey)return;
 function findOpen(m,wantDone){const q=norm(m);const all=Object.values(items).filter(i=>(i.kind==='task'||i.kind==='event')&&(wantDone===null||!!i.done===!!wantDone));
  const ex=all.filter(i=>norm(i.title)===q);return ex.length?ex:all.filter(i=>norm(i.title).includes(q))}
 function inboxApply(ref,o){let res='',st='done';try{
- if(o.type==='add'&&o.kind==='bulk'){const a=JSON.parse(o.note||'[]');if(!Array.isArray(a))throw 'zły format';let n=0,sk=0;
+ if(o.type==='add'&&o.kind==='sync'){const a=JSON.parse(o.note||'[]');if(!Array.isArray(a))throw 'zły format';let nw=0,up=0,sk=0;
+  for(const it of a){if(!it||typeof it.id!=='string'||!/^gc-/.test(it.id)||!/^(task|event)$/.test(it.kind)||typeof it.title!=='string'){sk++;continue}
+   let ex=items[it.id];
+   if(!ex){const t=norm(it.title);const m=Object.values(items).find(x=>x.kind===it.kind&&x.cat===it.cat&&!/^gc-/.test(x.id)&&x.id!==INB&&(()=>{const u=norm(x.title);return u&&(u===t||(u.length>=12&&t.startsWith(u))||(t.length>=12&&u.startsWith(t)))})());if(m){del(m.id);ex=m}}
+   const done=!!(it.done||ex?.done);let date=it.date||'';if(ex&&ex.repeat&&ex.repeat!=='none'&&it.repeat===ex.repeat&&(ex.date||'')>date)date=ex.date;
+   const list=it.list&&items[it.list]?.kind==='list'?it.list:(ex?.list||'');
+   const nx={...(ex||{}),...it,date,done,doneAt:done?(ex?.doneAt||Date.now()):0,list,created:ex?.created||Date.now(),updated:Date.now()};if(!list)delete nx.list;
+   if(ex&&['title','date','start','end','note','repeat','done','allDay','cat'].every(k=>(ex[k]??'')===(nx[k]??''))&&(ex.list||'')===(nx.list||'')&&ex.id===nx.id){sk++;continue}
+   put(nx);ex?up++:nw++}
+  res='synchronizacja: nowe '+nw+', zmienione '+up+', bez zmian '+sk}
+ else if(o.type==='add'&&o.kind==='bulk'){const a=JSON.parse(o.note||'[]');if(!Array.isArray(a))throw 'zły format';let n=0,sk=0;
   for(const it of a){if(!it||typeof it.id!=='string'||!/^(task|event|list)$/.test(it.kind)||typeof it.title!=='string'){sk++;continue}if(items[it.id]||hasHol(it)){sk++;continue}put({...it,updated:Date.now()});n++}
   res='zaimportowano: '+n+', pominięto: '+sk}
  else if(o.type==='add'){const kind=o.kind==='event'?'event':'task';let list='';if(o.list){const l=Object.values(items).filter(x=>x.kind==='list'&&norm(x.title).includes(norm(o.list)));if(l.length===1)list=l[0].id;else res='lista „'+o.list+'” nie znaleziona; '}

@@ -454,6 +454,8 @@ h2.lh{text-transform:none;letter-spacing:-.01em;font-size:22px;font-weight:700;c
 </form></dialog>
 <div id="toast" hidden role="status"><span id="tmsg"></span><button id="tundo">Cofnij</button></div>
 
+<script>/* nowa wersja aplikacji: przeładuj z pominięciem pamięci podręcznej */
+window.APPV='2026-12-18-2';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j.v&&j.v!==window.APPV){let n=0;try{n=+sessionStorage.getItem('planer-rl')||0;sessionStorage.setItem('planer-rl',n+1)}catch(e){}if(n<2)location.replace(location.pathname+'?v='+encodeURIComponent(j.v)+location.hash)}}).catch(()=>{});</script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>

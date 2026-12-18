@@ -427,6 +427,7 @@ h2.lh{text-transform:none;letter-spacing:-.01em;font-size:22px;font-weight:700;c
   <label class="sw evo"><input type="checkbox" id="f-allday"> Cały dzień</label>
   <div class="row">
     <label class="fld">Powtarzaj<select id="f-repeat"><option value="none">Nie</option><option value="daily">Codziennie</option><option value="weekly">Co tydzień</option><option value="monthly">Co miesiąc</option><option value="yearly">Co rok</option></select></label>
+    <label class="fld">Przypomnienie<select id="f-rem"><option value="">Domyślnie</option><option value="0">W chwili</option><option value="5">5 min przed</option><option value="15">15 min przed</option><option value="30">30 min przed</option><option value="60">1 godz. przed</option><option value="120">2 godz. przed</option><option value="1440">1 dzień przed</option><option value="none">Bez przypomnienia</option></select></label>
     <label class="fld tko">Priorytet<select id="f-prio"><option value="0">Normalny</option><option value="1">Ważne</option></select></label>
   </div>
   <div class="lsel tko"><label class="fld">Lista<select id="f-list"></select></label><label class="fld">Sekcja<input id="f-sec" autocomplete="off" placeholder="np. Spakować"></label></div>
@@ -455,7 +456,7 @@ h2.lh{text-transform:none;letter-spacing:-.01em;font-size:22px;font-weight:700;c
 <div id="toast" hidden role="status"><span id="tmsg"></span><button id="tundo">Cofnij</button></div>
 
 <script>/* nowa wersja aplikacji: przeładuj z pominięciem pamięci podręcznej */
-window.APPV='2026-12-18-4';(function(){let last=0;function chk(){const now=Date.now();if(now-last<30000)return;last=now;fetch('version.json?t='+now,{cache:'no-store'}).then(r=>r.json()).then(j=>{if(!j.v)return;const k='planer-rl-'+j.v;if(j.v===window.APPV){try{sessionStorage.removeItem(k)}catch(e){}return}let n=0;try{n=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,n+1)}catch(e){}if(n<2)location.replace(location.pathname+'?v='+encodeURIComponent(j.v)+location.hash)}).catch(()=>{})}chk();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});addEventListener('pageshow',e=>{if(e.persisted)chk()})})();</script>
+window.APPV='2026-12-18-5';(function(){let last=0;function chk(){const now=Date.now();if(now-last<30000)return;last=now;fetch('version.json?t='+now,{cache:'no-store'}).then(r=>r.json()).then(j=>{if(!j.v)return;const k='planer-rl-'+j.v;if(j.v===window.APPV){try{sessionStorage.removeItem(k)}catch(e){}return}let n=0;try{n=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,n+1)}catch(e){}if(n<2)location.replace(location.pathname+'?v='+encodeURIComponent(j.v)+location.hash)}).catch(()=>{})}chk();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});addEventListener('pageshow',e=>{if(e.persisted)chk()})})();</script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>
@@ -483,12 +484,19 @@ const SEED=[["2026-12-06", "event", "osobiste", "2026-12-06", "", "", "none", 0,
 
 let zl=null,zc={},zdone=false;
 let items={},pending={},view='dzis',sel=T(),filt='all',uf='all',cv='m',mon=sel.slice(0,7),editId=null,last=null,tt=0;
-let db=null,col=null;
+let db=null,col=null;let pushState='';
 try{items=JSON.parse(localStorage.getItem(LS))||{};pending=JSON.parse(localStorage.getItem(LSP))||{};const u=JSON.parse(localStorage.getItem(LSU))||{};if(u.filt)uf=filt=u.filt;if(u.cv==='w')cv='w';if(Array.isArray(u.sub))subOn=u.sub.filter(k=>SUB[k])}catch(e){}
 const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify(items));localStorage.setItem(LSP,JSON.stringify(pending));localStorage.setItem(LSU,JSON.stringify({filt:uf,cv,sub:subOn}))}catch(e){}};
 
 const monday=s=>{const d=pd(s);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return ds(d)};
 function nextDate(s,r){const d=pd(s);if(r==='daily')d.setDate(d.getDate()+1);else if(r==='weekly')d.setDate(d.getDate()+7);else if(r==='monthly'||r==='yearly'){const day=d.getDate();d.setDate(1);r==='monthly'?d.setMonth(d.getMonth()+1):d.setFullYear(d.getFullYear()+1);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()))}return ds(d)}
+/* przypomnienia: ta sama logika co functions/remind.js (czas lokalny telefonu) */
+const remTimed=it=>!!it.start&&!it.allDay&&/^\d{2}:\d{2}$/.test(it.start);
+function calcRem(it,now){if(!it||!(it.kind==='task'||it.kind==='event')||it.done||it.hol||!/^\d{4}-\d{2}-\d{2}$/.test(it.date||''))return null;const rem=it.rem??'';if(rem==='none')return null;
+ const off=rem!==''&&isFinite(+rem)?+rem:it.kind==='event'&&remTimed(it)?15:0,hm=(remTimed(it)?it.start:'09:00').split(':').map(Number);
+ const at=d=>{const x=pd(d);x.setHours(hm[0],hm[1],0,0);return x.getTime()-off*60000};let d=it.date;
+ if(it.kind==='event'&&it.repeat&&it.repeat!=='none')for(let i=0;i<4000&&at(d)<=now;i++)d=nextDate(d,it.repeat);const t=at(d);return t>now?t:null}
+const withRem=it=>{const r=calcRem(it,Date.now());const o={...it};if(r)o.remindAt=r;else delete o.remindAt;return o};
 function occurs(it,d){if(!it.date||d<it.date)return false;if(d===it.date)return true;const a=pd(it.date),b=pd(d);switch(it.repeat){case'daily':return true;case'weekly':return a.getDay()===b.getDay();case'monthly':return a.getDate()===b.getDate();case'yearly':return a.getDate()===b.getDate()&&a.getMonth()===b.getMonth()}return false}
 const isCal=()=>view==='osobisty'||view==='firmowy';
 const subOf=i=>SUB[i.cal]?i.cal:'kalendarz';const ecOk=i=>i.kind==='event'&&i.cat==='osobiste';const ecC=i=>ecOk(i)?(i.hol?' hol':' sub'):'';const ecS=i=>ecOk(i)&&!i.hol?'--ec:'+SUB[subOf(i)][1]+';':'';
@@ -541,7 +549,7 @@ function rTasks(){$('v-zadania').appendChild($('qaf2'));const q=$('srch').value.
  if(!zl&&q){const r=ts.filter(i=>(i.title+' '+i.note).toLowerCase().includes(q)).sort(rsort);h=r.length?groupBy(r,i=>lOf(i)):'<div class="empty">Nic nie znaleziono.</div>';$('tlist').innerHTML=h;return}
  if(!zl){h='<div class="tiles">'+Object.entries(SMART).map(([k,[n,ic,c,f]])=>`<button class="tile" style="--tc:${c}" data-zl="s:${k}">${svg(ic)}${k==='done'?'':`<b>${ts.filter(f).length}</b>`}<span>${n}</span></button>`).join('')+'</div>';
   const ls=LISTS().map(l=>l.id);if(ts.some(i=>lOf(i)==='l-none')||!ls.length)ls.push('l-none');
-  h+='<h2 class="lh">Moje listy</h2><ul class="lists">'+ls.map(id=>{const l=lInfo(id);return`<li data-zl="${esc(id)}" style="--lc:${esc(l.color)}"><span class="lic">${svg(l.icon)}</span><span class="nm">${esc(l.title)}</span><span class="ct">${ts.filter(i=>lOf(i)===id&&!i.done).length}</span><span class="gt">›</span></li>`}).join('')+'</ul><form class="qa nl" id="nlf"><input id="nl" autocomplete="off" enterkeyhint="done" placeholder="Nowa lista" aria-label="Nazwa nowej listy"><button aria-label="Dodaj listę">+</button></form><div class="acct"><button type="button" id="imp-open">Importuj dane</button>'+(window.fbUser?'<button type="button" id="logout">Wyloguj</button><small>Zalogowano: '+esc(window.fbUser.email||'')+'</small>':'<button type="button" id="login-open">Zaloguj</button><small>Dane tylko w tym telefonie</small>')+'</div>'+(window.fbUser?(items['_inbox']?'<p class="acct" style="margin-top:10px"><small>Połączono z Claude ✓</small></p>':'<form class="qa" id="inbf" style="margin-top:12px"><input id="inbk" autocomplete="off" placeholder="Kod połączenia z Claude" aria-label="Kod połączenia z Claude"><button aria-label="Połącz">✓</button></form>'):'');
+  h+='<h2 class="lh">Moje listy</h2><ul class="lists">'+ls.map(id=>{const l=lInfo(id);return`<li data-zl="${esc(id)}" style="--lc:${esc(l.color)}"><span class="lic">${svg(l.icon)}</span><span class="nm">${esc(l.title)}</span><span class="ct">${ts.filter(i=>lOf(i)===id&&!i.done).length}</span><span class="gt">›</span></li>`}).join('')+'</ul><form class="qa nl" id="nlf"><input id="nl" autocomplete="off" enterkeyhint="done" placeholder="Nowa lista" aria-label="Nazwa nowej listy"><button aria-label="Dodaj listę">+</button></form><div class="acct"><button type="button" id="imp-open">Importuj dane</button>'+(window.fbUser?'<button type="button" id="logout">Wyloguj</button><button type="button" id="push-on">'+(pushState==='on'?'Wyślij test powiadomienia':'Włącz przypomnienia')+'</button><small>Zalogowano: '+esc(window.fbUser.email||'')+'</small><small id="push-st">'+esc(pushMsg())+'</small>':'<button type="button" id="login-open">Zaloguj</button><small>Dane tylko w tym telefonie</small>')+'</div>'+(window.fbUser?(items['_inbox']?'<p class="acct" style="margin-top:10px"><small>Połączono z Claude ✓</small></p>':'<form class="qa" id="inbf" style="margin-top:12px"><input id="inbk" autocomplete="off" placeholder="Kod połączenia z Claude" aria-label="Kod połączenia z Claude"><button aria-label="Połącz">✓</button></form>'):'');
   $('tlist').innerHTML=h;return}
  const sm=zl.startsWith('s:')?SMART[zl.slice(2)]:null,l=sm?{title:sm[0],color:sm[2]}:lInfo(zl);if(!l){zl=null;return rTasks()}
  h=`<div class="zbar"><button class="zback" data-zl="">‹ Listy</button><button class="zx" data-zl="" aria-label="Zamknij listę">Zamknij <b>✕</b></button></div><h2 class="ztitle" style="--lc:${esc(l.color)}">${esc(l.title)}</h2>`;
@@ -566,7 +574,7 @@ function render(){const t=T();
  if(view==='dzis')rToday();else if(isCal())rCal();else rTasks()}
 
 /* zapis */
-function put(it){items[it.id]=it;pending[it.id]='set';if(db){db.doc(col+'/'+it.id).set(it).then(()=>{delete pending[it.id];saveLocal()}).catch(()=>{pending[it.id]='set';saveLocal();setSync('loc','Tylko to urządzenie')})}saveLocal();render()}
+function put(it){it=withRem(it);items[it.id]=it;pending[it.id]='set';if(db){db.doc(col+'/'+it.id).set(it).then(()=>{delete pending[it.id];saveLocal()}).catch(()=>{pending[it.id]='set';saveLocal();setSync('loc','Tylko to urządzenie')})}saveLocal();render()}
 function del(id){delete items[id];pending[id]='del';if(db){db.doc(col+'/'+id).delete().then(()=>{delete pending[id];saveLocal()}).catch(()=>{pending[id]='del';saveLocal()})}saveLocal();render()}
 function toast(msg,undo){$('tmsg').textContent=msg;$('tundo').hidden=!undo;last=undo;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,5000)}
 $('tundo').onclick=()=>{if(last)last();last=null;$('toast').hidden=true};
@@ -580,8 +588,8 @@ const ff=$('ff'),sh=$('sheet');
 const kind=()=>$('k-tk').checked?'task':'event';
 function syncForm(){$('f-calw').hidden=$('c-fi').checked;ff.className=kind()+($('f-allday').checked&&kind()==='event'?' allday':'')}
 for(const id of['k-ev','k-tk','f-allday','c-os','c-fi'])$(id).addEventListener('change',syncForm);
-function readForm(){return{kind:kind(),cat:$('c-fi').checked?'firma':'osobiste',title:$('f-title').value.trim(),date:$('f-date').value,start:$('f-start').value,end:$('f-end').value,allDay:$('f-allday').checked,repeat:$('f-repeat').value,prio:+$('f-prio').value,note:$('f-note').value.trim(),list:$('f-list').value,sec:$('f-sec').value.trim(),cal:$('f-cal').value}}
-function fill(i){$(i.kind==='task'?'k-tk':'k-ev').checked=true;$(i.cat==='firma'?'c-fi':'c-os').checked=true;$('f-title').value=i.title||'';$('f-date').value=i.date||'';$('f-start').value=i.start||'';$('f-end').value=i.end||'';$('f-allday').checked=!!i.allDay;$('f-repeat').value=i.repeat||'none';$('f-prio').value=String(i.prio||0);$('f-note').value=i.note||'';$('f-list').innerHTML='<option value="">Przypomnienia (bez listy)</option>'+LISTS().map(l=>`<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('');$('f-list').value=i.list&&items[i.list]?i.list:'';$('f-sec').value=i.sec||'';$('f-cal').value=SUB[i.cal]?i.cal:(view==='osobisty'&&subOn.length===1?subOn[0]:'kalendarz');syncForm()}
+function readForm(){return{kind:kind(),cat:$('c-fi').checked?'firma':'osobiste',title:$('f-title').value.trim(),date:$('f-date').value,start:$('f-start').value,end:$('f-end').value,allDay:$('f-allday').checked,repeat:$('f-repeat').value,prio:+$('f-prio').value,note:$('f-note').value.trim(),list:$('f-list').value,sec:$('f-sec').value.trim(),cal:$('f-cal').value,rem:$('f-rem').value}}
+function fill(i){$(i.kind==='task'?'k-tk':'k-ev').checked=true;$(i.cat==='firma'?'c-fi':'c-os').checked=true;$('f-title').value=i.title||'';$('f-date').value=i.date||'';$('f-start').value=i.start||'';$('f-end').value=i.end||'';$('f-allday').checked=!!i.allDay;$('f-repeat').value=i.repeat||'none';$('f-rem').value=i.rem||'';$('f-prio').value=String(i.prio||0);$('f-note').value=i.note||'';$('f-list').innerHTML='<option value="">Przypomnienia (bez listy)</option>'+LISTS().map(l=>`<option value="${esc(l.id)}">${esc(l.title)}</option>`).join('');$('f-list').value=i.list&&items[i.list]?i.list:'';$('f-sec').value=i.sec||'';$('f-cal').value=SUB[i.cal]?i.cal:(view==='osobisty'&&subOn.length===1?subOn[0]:'kalendarz');syncForm()}
 function openSheet(id,draft){editId=id||null;const zli=view==='zadania'&&zl&&!zl.startsWith('s:')&&zl!=='l-none'?items[zl]:null;const i=id?items[id]:draft||{kind:view==='zadania'?'task':'event',cat:zli?.cat||(filt==='firma'?'firma':'osobiste'),date:view==='zadania'?(zl==='s:today'?T():''):sel,start:'',end:'',repeat:'none',prio:zl==='s:prio'?1:0,list:zli?.id||'',sec:''};
  fill(i);$('f-del').hidden=!id;sh.showModal();if(!id)setTimeout(()=>$('f-title').focus(),50)}
 ff.addEventListener('submit',e=>{e.preventDefault();const v=readForm();if(!v.title){$('f-title').focus();return}
@@ -698,16 +706,35 @@ async function initDb(){
   auth.getRedirectResult().catch(e=>{$('lg-err').textContent='Logowanie nie powiodło się: '+(e.code||e.message)});
   auth.onAuthStateChanged(u=>{window.fbUser=u||null;if(unsub){unsub();unsub=null}if(inUnsub){inUnsub();inUnsub=null;inKey=null}db=null;
    if(!u){let skip=false;try{skip=localStorage.getItem(LSA)==='local'}catch(e){}showLogin(!skip);local();render();return}
-   showLogin(false);let prev=null;try{prev=localStorage.getItem(LSA)}catch(e){}
+   showLogin(false);pushInit();let prev=null;try{prev=localStorage.getItem(LSA)}catch(e){}
    if(prev&&prev!=='local'&&prev!==u.uid){items={};pending={}}
    try{localStorage.setItem(LSA,u.uid)}catch(e){}
    const d=firebase.firestore();col='users/'+u.uid+'/items';setSync('','Łączenie…');
    unsub=d.collection(col).onSnapshot(snap=>{if(snap.metadata?.fromCache)return;const first=!db;db=d;const next={};for(const s of snap.docs)next[s.id]={...s.data()};
     for(const[k,op]of Object.entries(pending)){if(op==='set'&&items[k])next[k]=items[k];if(op==='del')delete next[k]}
-    items=next;saveLocal();render();setSync('ok','Zapisane w chmurze');inboxCheck();if(!next[IMP])setTimeout(()=>importSeed(true),0);
+    items=next;saveLocal();render();setSync('ok','Zapisane w chmurze');inboxCheck();remFix();if(!next[IMP])setTimeout(()=>importSeed(true),0);
     if(first)for(const[k,op]of Object.entries(pending)){if(op==='set'&&items[k])db.doc(col+'/'+k).set(items[k]).then(()=>{delete pending[k];saveLocal()}).catch(()=>{});else if(op==='del')db.doc(col+'/'+k).delete().then(()=>{delete pending[k];saveLocal()}).catch(()=>{})}
    },e=>{setSync('loc','Błąd chmury – zapis w telefonie');console.warn(e)})})}
  catch(e){local()}}
+function remFix(){if(!db)return;const now=Date.now();let n=0;for(const it of Object.values(items)){if(pending[it.id]||n>=60)continue;const r=calcRem(it,now),cur=it.remindAt??null;
+ if((cur===null&&r!==null)||(cur!==null&&r===null&&(it.done||cur<now-600000))||(cur!==null&&cur<now-600000)){n++;db.doc(col+'/'+it.id).update(r?{remindAt:r}:{remindAt:firebase.firestore.FieldValue.delete()}).catch(()=>{})}}}
+/* powiadomienia push: zapis urządzenia w users/{uid}/push, wysyła serwer (functions/) */
+const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+function pushMsg(){if(!pushOk())return navigator.standalone===false?'Przypomnienia działają tylko w Planerze otwartym z ikonki na ekranie głównym.':'Ten telefon lub przeglądarka nie obsługuje przypomnień (potrzebny iOS 16.4+ i Planer z ekranu głównego).';
+ if(pushState==='on')return'Przypomnienia włączone na tym telefonie ✓';if(pushState==='denied')return'Powiadomienia zablokowane: włącz je w Ustawienia › Powiadomienia › Planer.';if(pushState==='busy')return'Włączam…';if(pushState.startsWith('err:'))return pushState.slice(4);return'Przypomnienia wyłączone na tym telefonie.'}
+const b64u=s=>{const b=atob((s+'='.repeat((4-s.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+const subId=e=>{let h=2166136261;for(let i=0;i<e.length;i++){h^=e.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return'd'+h.toString(36)+e.length.toString(36)};
+function saveSub(sub){const u=window.fbUser;if(!u)return Promise.resolve();const j=sub.toJSON();return firebase.firestore().doc('users/'+u.uid+'/push/'+subId(j.endpoint)).set({endpoint:j.endpoint,keys:j.keys,created:Date.now(),ua:navigator.userAgent.slice(0,200)})}
+async function pushInit(){if(!pushOk())return;try{const reg=await navigator.serviceWorker.register('sw.js');const sub=await reg.pushManager.getSubscription();
+ if(Notification.permission==='denied')pushState='denied';else if(sub&&Notification.permission==='granted'){pushState='on';if(window.fbUser)saveSub(sub).catch(()=>{})}render()}catch(e){console.warn('sw',e)}}
+async function pushClick(){if(!pushOk()){toast(pushMsg(),null);return}
+ if(pushState==='on'){try{const tok=await window.fbUser.getIdToken();const r=await fetch(window.PUSH_API+'?a=test',{method:'POST',headers:{Authorization:'Bearer '+tok}});const j=await r.json();toast(j.sent?'Wysłano test – powiadomienie przyjdzie za chwilę':'Serwer nie znalazł tego telefonu. Włącz przypomnienia ponownie.',null)}catch(e){toast('Serwer przypomnień nie odpowiada.',null)}return}
+ const perm=await Notification.requestPermission();if(perm!=='granted'){pushState=perm==='denied'?'denied':'';render();return}
+ pushState='busy';render();
+ try{const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;const r=await fetch(window.PUSH_API+'?a=key');if(!r.ok)throw new Error('srv');const{key}=await r.json();
+  const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(key)});await saveSub(sub);pushState='on';toast('Przypomnienia włączone',null)}
+ catch(e){pushState='err:'+(e&&e.message==='srv'||e instanceof TypeError?'Serwer przypomnień jeszcze nie działa – spróbuj po wdrożeniu.':'Nie udało się włączyć: '+(e&&e.message||e))}render()}
+document.addEventListener('click',e=>{if(e.target.id==='push-on')pushClick()});
 function signIn(){const auth=firebase.auth(),p=new firebase.auth.GoogleAuthProvider();$('lg-err').textContent='';
  auth.signInWithPopup(p).catch(e=>{if(/popup|operation-not-supported|web-storage/.test(e.code||''))auth.signInWithRedirect(p).catch(x=>$('lg-err').textContent='Logowanie nie powiodło się: '+(x.code||x.message));else if(e.code!=='auth/cancelled-popup-request'&&e.code!=='auth/popup-closed-by-user')$('lg-err').textContent='Logowanie nie powiodło się: '+(e.code||e.message)})}
 $('lg-google').onclick=()=>{if(!window.FIREBASE_CONFIG||!window.firebase){$('lg-err').textContent='Brak konfiguracji Firebase.';return}signIn()};

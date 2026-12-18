@@ -724,14 +724,14 @@ let inUnsub=null,inKey=null;const INB='_inbox';
 const norm=x=>String(x||'').toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 function inboxCheck(){const k=items[INB]?.note||'';if(!db||!k||k===inKey)return;if(inUnsub)inUnsub();inKey=k;
  inUnsub=db.collection('inbox/'+k+'/ops').where('status','==','new').onSnapshot(sn=>{for(const d of sn.docs)inboxApply(d.ref,d.data())},e=>console.warn('inbox',e))}
-function findOpen(m,wantDone){const q=norm(m);const all=Object.values(items).filter(i=>(i.kind==='task'||i.kind==='event')&&!!i.done===!!wantDone);
+function findOpen(m,wantDone){const q=norm(m);const all=Object.values(items).filter(i=>(i.kind==='task'||i.kind==='event')&&(wantDone===null||!!i.done===!!wantDone));
  const ex=all.filter(i=>norm(i.title)===q);return ex.length?ex:all.filter(i=>norm(i.title).includes(q))}
 function inboxApply(ref,o){let res='',st='done';try{
  if(o.type==='add'){const kind=o.kind==='event'?'event':'task';let list='';if(o.list){const l=Object.values(items).filter(x=>x.kind==='list'&&norm(x.title).includes(norm(o.list)));if(l.length===1)list=l[0].id;else res='lista „'+o.list+'” nie znaleziona; '}
   const it={id:'c-'+ref.id,kind,cat:o.cat==='firma'?'firma':'osobiste',title:String(o.title||'').slice(0,200),date:o.date||'',start:o.start||'',end:o.end||'',allDay:!!o.allDay||(kind==='event'&&!o.start),repeat:o.repeat||'none',prio:o.prio?1:0,note:String(o.note||'').slice(0,2000),done:false,doneAt:0,created:Date.now(),updated:Date.now()};
   if(list){it.list=list;it.ord=TASKS().filter(x=>x.list===list).length+1}if(kind==='event'&&it.cat==='osobiste'&&SUB[o.cal])it.cal=o.cal;
   if(!it.title)throw 'brak tytułu';if(items[it.id])res+='już było';else{put(it);res+='dodano: '+it.title}}
- else if(o.type==='done'||o.type==='undone'||o.type==='delete'){const f=findOpen(o.match,o.type==='undone');
+ else if(o.type==='done'||o.type==='undone'||o.type==='delete'){const f=findOpen(o.match,o.type==='delete'?null:o.type==='undone');
   if(f.length!==1){st='error';res=f.length?'pasuje kilka ('+f.length+'), doprecyzuj':'nie znaleziono'}
   else if(o.type==='delete'){del(f[0].id);res='usunięto: '+f[0].title}else{toggle(f[0].id);res=(o.type==='done'?'odhaczono: ':'przywrócono: ')+f[0].title}}
  else{st='error';res='nieznane polecenie'}}catch(e){st='error';res=String(e)}

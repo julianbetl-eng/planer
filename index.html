@@ -455,7 +455,7 @@ h2.lh{text-transform:none;letter-spacing:-.01em;font-size:22px;font-weight:700;c
 <div id="toast" hidden role="status"><span id="tmsg"></span><button id="tundo">Cofnij</button></div>
 
 <script>/* nowa wersja aplikacji: przeładuj z pominięciem pamięci podręcznej */
-window.APPV='2026-12-18-3';fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j.v&&j.v!==window.APPV){let n=0;try{n=+sessionStorage.getItem('planer-rl')||0;sessionStorage.setItem('planer-rl',n+1)}catch(e){}if(n<2)location.replace(location.pathname+'?v='+encodeURIComponent(j.v)+location.hash)}}).catch(()=>{});</script>
+window.APPV='2026-12-18-4';(function(){let last=0;function chk(){const now=Date.now();if(now-last<30000)return;last=now;fetch('version.json?t='+now,{cache:'no-store'}).then(r=>r.json()).then(j=>{if(!j.v)return;const k='planer-rl-'+j.v;if(j.v===window.APPV){try{sessionStorage.removeItem(k)}catch(e){}return}let n=0;try{n=+sessionStorage.getItem(k)||0;sessionStorage.setItem(k,n+1)}catch(e){}if(n<2)location.replace(location.pathname+'?v='+encodeURIComponent(j.v)+location.hash)}).catch(()=>{})}chk();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});addEventListener('pageshow',e=>{if(e.persisted)chk()})})();</script>
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
 <script src="vendor/firebase-firestore-compat.js"></script>

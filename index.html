@@ -539,7 +539,7 @@ function rTasks(){$('v-zadania').appendChild($('qaf2'));const q=$('srch').value.
  if(!zl&&q){const r=ts.filter(i=>(i.title+' '+i.note).toLowerCase().includes(q)).sort(rsort);h=r.length?groupBy(r,i=>lOf(i)):'<div class="empty">Nic nie znaleziono.</div>';$('tlist').innerHTML=h;return}
  if(!zl){h='<div class="tiles">'+Object.entries(SMART).map(([k,[n,ic,c,f]])=>`<button class="tile" style="--tc:${c}" data-zl="s:${k}">${svg(ic)}${k==='done'?'':`<b>${ts.filter(f).length}</b>`}<span>${n}</span></button>`).join('')+'</div>';
   const ls=LISTS().map(l=>l.id);if(ts.some(i=>lOf(i)==='l-none')||!ls.length)ls.push('l-none');
-  h+='<h2 class="lh">Moje listy</h2><ul class="lists">'+ls.map(id=>{const l=lInfo(id);return`<li data-zl="${esc(id)}" style="--lc:${esc(l.color)}"><span class="lic">${svg(l.icon)}</span><span class="nm">${esc(l.title)}</span><span class="ct">${ts.filter(i=>lOf(i)===id&&!i.done).length}</span><span class="gt">›</span></li>`}).join('')+'</ul><form class="qa nl" id="nlf"><input id="nl" autocomplete="off" enterkeyhint="done" placeholder="Nowa lista" aria-label="Nazwa nowej listy"><button aria-label="Dodaj listę">+</button></form><div class="acct"><button type="button" id="imp-open">Importuj dane</button>'+(window.fbUser?'<button type="button" id="logout">Wyloguj</button><small>Zalogowano: '+esc(window.fbUser.email||'')+'</small>':'<button type="button" id="login-open">Zaloguj</button><small>Dane tylko w tym telefonie</small>')+'</div>';
+  h+='<h2 class="lh">Moje listy</h2><ul class="lists">'+ls.map(id=>{const l=lInfo(id);return`<li data-zl="${esc(id)}" style="--lc:${esc(l.color)}"><span class="lic">${svg(l.icon)}</span><span class="nm">${esc(l.title)}</span><span class="ct">${ts.filter(i=>lOf(i)===id&&!i.done).length}</span><span class="gt">›</span></li>`}).join('')+'</ul><form class="qa nl" id="nlf"><input id="nl" autocomplete="off" enterkeyhint="done" placeholder="Nowa lista" aria-label="Nazwa nowej listy"><button aria-label="Dodaj listę">+</button></form><div class="acct"><button type="button" id="imp-open">Importuj dane</button>'+(window.fbUser?'<button type="button" id="logout">Wyloguj</button><small>Zalogowano: '+esc(window.fbUser.email||'')+'</small>':'<button type="button" id="login-open">Zaloguj</button><small>Dane tylko w tym telefonie</small>')+'</div>'+(window.fbUser?(items['_inbox']?'<p class="acct" style="margin-top:10px"><small>Połączono z Claude ✓</small></p>':'<form class="qa" id="inbf" style="margin-top:12px"><input id="inbk" autocomplete="off" placeholder="Kod połączenia z Claude" aria-label="Kod połączenia z Claude"><button aria-label="Połącz">✓</button></form>'):'');
   $('tlist').innerHTML=h;return}
  const sm=zl.startsWith('s:')?SMART[zl.slice(2)]:null,l=sm?{title:sm[0],color:sm[2]}:lInfo(zl);if(!l){zl=null;return rTasks()}
  h=`<div class="zbar"><button class="zback" data-zl="">‹ Listy</button><button class="zx" data-zl="" aria-label="Zamknij listę">Zamknij <b>✕</b></button></div><h2 class="ztitle" style="--lc:${esc(l.color)}">${esc(l.title)}</h2>`;
@@ -694,7 +694,7 @@ async function initDb(){
  try{const cfg=window.FIREBASE_CONFIG;if(!cfg||!window.firebase)throw 0;
   if(!firebase.apps.length)firebase.initializeApp(cfg);const auth=firebase.auth();
   auth.getRedirectResult().catch(e=>{$('lg-err').textContent='Logowanie nie powiodło się: '+(e.code||e.message)});
-  auth.onAuthStateChanged(u=>{window.fbUser=u||null;if(unsub){unsub();unsub=null}db=null;
+  auth.onAuthStateChanged(u=>{window.fbUser=u||null;if(unsub){unsub();unsub=null}if(inUnsub){inUnsub();inUnsub=null;inKey=null}db=null;
    if(!u){let skip=false;try{skip=localStorage.getItem(LSA)==='local'}catch(e){}showLogin(!skip);local();render();return}
    showLogin(false);let prev=null;try{prev=localStorage.getItem(LSA)}catch(e){}
    if(prev&&prev!=='local'&&prev!==u.uid){items={};pending={}}
@@ -702,7 +702,7 @@ async function initDb(){
    const d=firebase.firestore();col='users/'+u.uid+'/items';setSync('','Łączenie…');
    unsub=d.collection(col).onSnapshot(snap=>{if(snap.metadata?.fromCache)return;const first=!db;db=d;const next={};for(const s of snap.docs)next[s.id]={...s.data()};
     for(const[k,op]of Object.entries(pending)){if(op==='set'&&items[k])next[k]=items[k];if(op==='del')delete next[k]}
-    items=next;saveLocal();render();setSync('ok','Zapisane w chmurze');if(!next[IMP])setTimeout(()=>importSeed(true),0);
+    items=next;saveLocal();render();setSync('ok','Zapisane w chmurze');inboxCheck();if(!next[IMP])setTimeout(()=>importSeed(true),0);
     if(first)for(const[k,op]of Object.entries(pending)){if(op==='set'&&items[k])db.doc(col+'/'+k).set(items[k]).then(()=>{delete pending[k];saveLocal()}).catch(()=>{});else if(op==='del')db.doc(col+'/'+k).delete().then(()=>{delete pending[k];saveLocal()}).catch(()=>{})}
    },e=>{setSync('loc','Błąd chmury – zapis w telefonie');console.warn(e)})})}
  catch(e){local()}}
@@ -719,6 +719,25 @@ $('impf').addEventListener('submit',e=>{e.preventDefault();let a;try{a=JSON.pars
  let n=0,sk=0;for(const it of a){if(!it||typeof it.id!=='string'||!/^(task|event|list)$/.test(it.kind)||typeof it.title!=='string'){sk++;continue}if(items[it.id]||hasHol(it)){sk++;continue}put({...it,updated:Date.now()});n++}
  $('impd').close();toast(`Zaimportowano: ${n}`+(sk?`, pominięto: ${sk}`:''),null)});
 
+/* skrzynka poleceń od Claude: Claude tylko dopisuje polecenia, aplikacja wykonuje je w Twoich danych */
+let inUnsub=null,inKey=null;const INB='_inbox';
+const norm=x=>String(x||'').toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+function inboxCheck(){const k=items[INB]?.note||'';if(!db||!k||k===inKey)return;if(inUnsub)inUnsub();inKey=k;
+ inUnsub=db.collection('inbox/'+k+'/ops').where('status','==','new').onSnapshot(sn=>{for(const d of sn.docs)inboxApply(d.ref,d.data())},e=>console.warn('inbox',e))}
+function findOpen(m,wantDone){const q=norm(m);const all=Object.values(items).filter(i=>(i.kind==='task'||i.kind==='event')&&!!i.done===!!wantDone);
+ const ex=all.filter(i=>norm(i.title)===q);return ex.length?ex:all.filter(i=>norm(i.title).includes(q))}
+function inboxApply(ref,o){let res='',st='done';try{
+ if(o.type==='add'){const kind=o.kind==='event'?'event':'task';let list='';if(o.list){const l=Object.values(items).filter(x=>x.kind==='list'&&norm(x.title).includes(norm(o.list)));if(l.length===1)list=l[0].id;else res='lista „'+o.list+'” nie znaleziona; '}
+  const it={id:'c-'+ref.id,kind,cat:o.cat==='firma'?'firma':'osobiste',title:String(o.title||'').slice(0,200),date:o.date||'',start:o.start||'',end:o.end||'',allDay:!!o.allDay||(kind==='event'&&!o.start),repeat:o.repeat||'none',prio:o.prio?1:0,note:String(o.note||'').slice(0,2000),done:false,doneAt:0,created:Date.now(),updated:Date.now()};
+  if(list){it.list=list;it.ord=TASKS().filter(x=>x.list===list).length+1}if(kind==='event'&&it.cat==='osobiste'&&SUB[o.cal])it.cal=o.cal;
+  if(!it.title)throw 'brak tytułu';if(items[it.id])res+='już było';else{put(it);res+='dodano: '+it.title}}
+ else if(o.type==='done'||o.type==='undone'||o.type==='delete'){const f=findOpen(o.match,o.type==='undone');
+  if(f.length!==1){st='error';res=f.length?'pasuje kilka ('+f.length+'), doprecyzuj':'nie znaleziono'}
+  else if(o.type==='delete'){del(f[0].id);res='usunięto: '+f[0].title}else{toggle(f[0].id);res=(o.type==='done'?'odhaczono: ':'przywrócono: ')+f[0].title}}
+ else{st='error';res='nieznane polecenie'}}catch(e){st='error';res=String(e)}
+ ref.update({status:st,result:res,doneAt:Date.now()}).catch(e=>console.warn('inbox',e))}
+document.addEventListener('submit',e=>{if(e.target.id!=='inbf')return;e.preventDefault();const v=$('inbk').value.trim();if(v.length<20){toast('Kod jest za krótki.',null);return}
+ put({id:INB,kind:'meta',cat:'osobiste',title:'skrzynka Claude',note:v,date:'',start:'',end:'',allDay:false,repeat:'none',prio:0,done:true,doneAt:0,created:Date.now(),updated:Date.now()});toast('Połączono z Claude',null);setTimeout(inboxCheck,500)});
 /* stan przy przeładowaniu */
 const h=window.claude?.hot;h?.snapshot?.(()=>({sel,view,cv,zl,draft:sh.open?{edit:editId,v:readForm()}:null}));
 const start=d=>{if(d?.sel)sel=d.sel;if(d?.zl)zl=d.zl;if(d?.cv)cv=d.cv;go(location.hash.slice(1)||d?.view||'dzis');if(d?.draft){openSheet(d.draft.edit&&items[d.draft.edit]?d.draft.edit:null);fill({...d.draft.v})}initDb()};
